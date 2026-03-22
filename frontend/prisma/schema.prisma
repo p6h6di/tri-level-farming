@@ -1,0 +1,202 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  FARMER
+  BUYER
+  REGULATOR
+}
+
+enum ContractStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  DISPUTED
+  CANCELLED
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+model User {
+  id          String   @id @default(cuid())
+  clerkId     String   @unique
+  email       String   @unique
+  name        String
+  role        UserRole
+  location    String?
+  phone       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  farmerProfile   FarmerProfile?
+  buyerProfile    BuyerProfile?
+  contractsAsFarmer Contract[] @relation("FarmerContracts")
+  contractsAsBuyer  Contract[] @relation("BuyerContracts")
+  riskPoolContributions RiskPoolContribution[]
+}
+
+model FarmerProfile {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id])
+  farmSize    Float
+  cropTypes   String[]
+  location    String
+  soilType    String?
+  irrigationType String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  crops       Crop[]
+}
+
+model BuyerProfile {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id])
+  companyName String
+  businessType String
+  licenseNo   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Crop {
+  id              String   @id @default(cuid())
+  farmerId        String
+  farmer          FarmerProfile @relation(fields: [farmerId], references: [id])
+  cropName        String
+  variety         String?
+  plantingDate    DateTime
+  expectedHarvest DateTime
+  acreage         Float
+  expectedYield   Float
+  actualYield     Float?
+  status          String   @default("GROWING")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  contracts       Contract[]
+}
+
+model Contract {
+  id              String         @id @default(cuid())
+  contractNo      String         @unique @default(cuid())
+  farmerId        String
+  farmer          User           @relation("FarmerContracts", fields: [farmerId], references: [id])
+  buyerId         String
+  buyer           User           @relation("BuyerContracts", fields: [buyerId], references: [id])
+  cropId          String?
+  crop            Crop?          @relation(fields: [cropId], references: [id])
+  cropName        String
+  quantity        Float
+  unit            String         @default("kg")
+  minimumPrice    Float
+  agreedPrice     Float
+  deliveryDate    DateTime
+  deliveryLocation String
+  status          ContractStatus @default(DRAFT)
+  riskLevel       RiskLevel      @default(LOW)
+  terms           String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  payments        Payment[]
+  disputes        Dispute[]
+}
+
+model MarketPrice {
+  id          String   @id @default(cuid())
+  cropName    String
+  price       Float
+  unit        String   @default("kg")
+  market      String
+  date        DateTime @default(now())
+  source      String?
+  createdAt   DateTime @default(now())
+}
+
+model RiskPool {
+  id          String   @id @default(cuid())
+  name        String
+  totalFunds  Float    @default(0)
+  usedFunds   Float    @default(0)
+  minBalance  Float    @default(0)
+  season      String
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  contributions RiskPoolContribution[]
+  claims        RiskPoolClaim[]
+}
+
+model RiskPoolContribution {
+  id          String   @id @default(cuid())
+  poolId      String
+  pool        RiskPool @relation(fields: [poolId], references: [id])
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  amount      Float
+  date        DateTime @default(now())
+  createdAt   DateTime @default(now())
+}
+
+model RiskPoolClaim {
+  id          String   @id @default(cuid())
+  poolId      String
+  pool        RiskPool @relation(fields: [poolId], references: [id])
+  claimantId  String
+  reason      String
+  amount      Float
+  status      String   @default("PENDING")
+  approvedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Payment {
+  id          String   @id @default(cuid())
+  contractId  String
+  contract    Contract @relation(fields: [contractId], references: [id])
+  amount      Float
+  type        String
+  status      String   @default("PENDING")
+  dueDate     DateTime
+  paidDate    DateTime?
+  createdAt   DateTime @default(now())
+}
+
+model Dispute {
+  id          String   @id @default(cuid())
+  contractId  String
+  contract    Contract @relation(fields: [contractId], references: [id])
+  raisedBy    String
+  reason      String
+  description String
+  status      String   @default("OPEN")
+  resolution  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  userId      String
+  title       String
+  message     String
+  type        String
+  isRead      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+}
